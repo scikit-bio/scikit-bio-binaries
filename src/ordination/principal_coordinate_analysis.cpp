@@ -43,9 +43,7 @@ static inline void E_matrix_means(const uint32_t n_dims,                        
     Compute sum of the rows at the same time.
   */
 
-  TReal global_sum = 0.0;
-
-#pragma omp parallel for shared(mat,centered,row_means) reduction(+: global_sum)
+#pragma omp parallel for shared(mat,centered,row_means)
   for (uint32_t row=0; row<n_dims; row++) {
     const TRealIn * mat_row = mat + uint64_t(n_dims)*row;
     TReal         * centered_row = centered + uint64_t(n_dims)*row;
@@ -121,11 +119,13 @@ static inline void E_matrix_means(const uint32_t n_dims,                        
        row_sum += el0;
     }
 
-    global_sum += row_sum;
     row_means[row] = row_sum/n_dims;
   }
 
-  global_mean = (global_sum/n_dims)/n_dims;
+  // Not an OpenMP reduction, since its order of additions can differ from run to run
+  TReal means_sum = 0.0;
+  for (uint32_t row=0; row<n_dims; row++) means_sum += row_means[row];
+  global_mean = means_sum/n_dims;
 }
 
 // centered must be pre-allocated and same size as mat
