@@ -11,6 +11,7 @@
 #include "ordination/principal_coordinate_analysis.hpp"
 #include "util/rand.hpp"
 #include <unistd.h>
+#include <omp.h>
 #include "tests/test_helper.hpp"
 
 void test_center_mat() {
@@ -102,6 +103,35 @@ void test_center_mat() {
         ASSERT(fabs(matrix[i] - exp[i]) < 0.000001);
       }
     }
+    SUITE_END();
+}
+
+void test_center_mat_threads() {
+    SUITE_START("test center mat threads");
+
+    const uint32_t n_samples = 1024;
+    std::vector<float> matrix(n_samples*n_samples);
+    for(uint32_t i = 0; i < n_samples; i++) {
+      for(uint32_t j = 0; j < n_samples; j++) {
+        matrix[i*n_samples + j] = (i == j) ? 0.0 : sqrt(float(i + j));
+      }
+    }
+
+    const int max_threads = omp_get_max_threads();
+
+    std::vector<float> exp(matrix.size());
+    omp_set_num_threads(1);
+    skbb::mat_to_centered(n_samples, matrix.data(), exp.data());
+
+    // must be exactly the same with any number of threads
+    std::vector<float> centered(matrix.size());
+    for(int n_threads = 2; n_threads <= 8; n_threads++) {
+      omp_set_num_threads(n_threads);
+      skbb::mat_to_centered(n_samples, matrix.data(), centered.data());
+      ASSERT(centered == exp);
+    }
+
+    omp_set_num_threads(max_threads);
     SUITE_END();
 }
 
@@ -381,6 +411,7 @@ void test_pcoa_fsvd() {
 
 int main(int argc, char** argv) {
     test_center_mat();
+    test_center_mat_threads();
     skbb::set_random_seed(33); // no test, but exercise util/rand
     test_pcoa_fsvd();
 
